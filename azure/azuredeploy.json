@@ -1,11 +1,12 @@
 {
   "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
+  "languageVersion": "2.0",
   "contentVersion": "1.0.0.0",
   "metadata": {
     "_generator": {
       "name": "bicep",
       "version": "0.47.16.16243",
-      "templateHash": "10050952072496852944"
+      "templateHash": "17094592281519583129"
     }
   },
   "parameters": {
@@ -19,9 +20,32 @@
     },
     "thisbitConnectorObjectId": {
       "type": "string",
-      "defaultValue": "",
+      "nullable": true,
       "metadata": {
-        "description": "Optional: Object ID of the Thisbit Connector enterprise app in your tenant (run: az ad sp create --id aedc1587-9429-480d-a3b3-03d0a34f0251 --query id -o tsv). Leave blank to assign Storage Blob Data Contributor to \"Thisbit Connector\" in the Portal IAM tab after deployment."
+        "description": "Optional: Object ID of the Thisbit Connector enterprise app in your tenant (run: az ad sp create --id aedc1587-9429-480d-a3b3-03d0a34f0251 --query id -o tsv). Leave blank to assign Storage Blob Data Contributor to \"Thisbit Connector\" in the Access Control (IAM) tab of each of the two containers after deployment."
+      }
+    },
+    "enableBlobSoftDelete": {
+      "type": "bool",
+      "defaultValue": true,
+      "metadata": {
+        "description": "Keep deleted blobs, versions and containers for retentionDays, so they can be recovered."
+      }
+    },
+    "enableBlobVersioning": {
+      "type": "bool",
+      "defaultValue": true,
+      "metadata": {
+        "description": "Keep overwritten and deleted blobs as previous versions, expired by a lifecycle rule after retentionDays."
+      }
+    },
+    "retentionDays": {
+      "type": "int",
+      "defaultValue": 7,
+      "minValue": 1,
+      "maxValue": 365,
+      "metadata": {
+        "description": "Days of recovery. 7 is the Azure default for blob and container soft delete. Deleted data stays in your account (and is billed) until it expires."
       }
     },
     "location": {
@@ -33,10 +57,12 @@
     }
   },
   "variables": {
+    "connectorObjectId": "[toLower(trim(coalesce(parameters('thisbitConnectorObjectId'), '')))]",
+    "softDelete": "[if(parameters('enableBlobSoftDelete'), createObject('enabled', true(), 'days', parameters('retentionDays')), createObject('enabled', false()))]",
     "storageBlobDataContributorRoleId": "[subscriptionResourceId('Microsoft.Authorization/roleDefinitions', 'ba92f5b4-2d11-453d-a403-e96b0029c9fe')]"
   },
-  "resources": [
-    {
+  "resources": {
+    "storageAccount": {
       "type": "Microsoft.Storage/storageAccounts",
       "apiVersion": "2023-05-01",
       "name": "[parameters('storageAccountName')]",
@@ -53,15 +79,59 @@
         "allowBlobPublicAccess": false
       }
     },
-    {
+    "blobServices": {
       "type": "Microsoft.Storage/storageAccounts/blobServices",
       "apiVersion": "2023-05-01",
       "name": "[format('{0}/{1}', parameters('storageAccountName'), 'default')]",
+      "properties": {
+        "isVersioningEnabled": "[parameters('enableBlobVersioning')]",
+        "deleteRetentionPolicy": "[variables('softDelete')]",
+        "containerDeleteRetentionPolicy": "[variables('softDelete')]"
+      },
       "dependsOn": [
-        "[resourceId('Microsoft.Storage/storageAccounts', parameters('storageAccountName'))]"
+        "storageAccount"
       ]
     },
-    {
+    "versionExpiry": {
+      "condition": "[parameters('enableBlobVersioning')]",
+      "type": "Microsoft.Storage/storageAccounts/managementPolicies",
+      "apiVersion": "2023-05-01",
+      "name": "[format('{0}/{1}', parameters('storageAccountName'), 'default')]",
+      "properties": {
+        "policy": {
+          "rules": [
+            {
+              "name": "expire-previous-versions",
+              "enabled": true,
+              "type": "Lifecycle",
+              "definition": {
+                "filters": {
+                  "blobTypes": [
+                    "blockBlob"
+                  ],
+                  "prefixMatch": [
+                    "studio-media/",
+                    "voice-reviews/"
+                  ]
+                },
+                "actions": {
+                  "version": {
+                    "delete": {
+                      "daysAfterCreationGreaterThan": "[parameters('retentionDays')]"
+                    }
+                  }
+                }
+              }
+            }
+          ]
+        }
+      },
+      "dependsOn": [
+        "blobServices",
+        "storageAccount"
+      ]
+    },
+    "studioMediaContainer": {
       "type": "Microsoft.Storage/storageAccounts/blobServices/containers",
       "apiVersion": "2023-05-01",
       "name": "[format('{0}/{1}/{2}', parameters('storageAccountName'), 'default', 'studio-media')]",
@@ -69,10 +139,10 @@
         "publicAccess": "None"
       },
       "dependsOn": [
-        "[resourceId('Microsoft.Storage/storageAccounts/blobServices', parameters('storageAccountName'), 'default')]"
+        "blobServices"
       ]
     },
-    {
+    "voiceReviewsContainer": {
       "type": "Microsoft.Storage/storageAccounts/blobServices/containers",
       "apiVersion": "2023-05-01",
       "name": "[format('{0}/{1}/{2}', parameters('storageAccountName'), 'default', 'voice-reviews')]",
@@ -80,25 +150,40 @@
         "publicAccess": "None"
       },
       "dependsOn": [
-        "[resourceId('Microsoft.Storage/storageAccounts/blobServices', parameters('storageAccountName'), 'default')]"
+        "blobServices"
       ]
     },
-    {
-      "condition": "[not(empty(parameters('thisbitConnectorObjectId')))]",
+    "connectorMediaRole": {
+      "condition": "[not(empty(variables('connectorObjectId')))]",
       "type": "Microsoft.Authorization/roleAssignments",
       "apiVersion": "2022-04-01",
-      "scope": "[resourceId('Microsoft.Storage/storageAccounts', parameters('storageAccountName'))]",
-      "name": "[guid(resourceId('Microsoft.Storage/storageAccounts', parameters('storageAccountName')), parameters('thisbitConnectorObjectId'), variables('storageBlobDataContributorRoleId'))]",
+      "scope": "[resourceId('Microsoft.Storage/storageAccounts/blobServices/containers', parameters('storageAccountName'), 'default', 'studio-media')]",
+      "name": "[guid(resourceId('Microsoft.Storage/storageAccounts/blobServices/containers', parameters('storageAccountName'), 'default', 'studio-media'), variables('connectorObjectId'), variables('storageBlobDataContributorRoleId'))]",
       "properties": {
         "roleDefinitionId": "[variables('storageBlobDataContributorRoleId')]",
-        "principalId": "[parameters('thisbitConnectorObjectId')]",
+        "principalId": "[variables('connectorObjectId')]",
         "principalType": "ServicePrincipal"
       },
       "dependsOn": [
-        "[resourceId('Microsoft.Storage/storageAccounts', parameters('storageAccountName'))]"
+        "studioMediaContainer"
+      ]
+    },
+    "connectorReviewsRole": {
+      "condition": "[not(empty(variables('connectorObjectId')))]",
+      "type": "Microsoft.Authorization/roleAssignments",
+      "apiVersion": "2022-04-01",
+      "scope": "[resourceId('Microsoft.Storage/storageAccounts/blobServices/containers', parameters('storageAccountName'), 'default', 'voice-reviews')]",
+      "name": "[guid(resourceId('Microsoft.Storage/storageAccounts/blobServices/containers', parameters('storageAccountName'), 'default', 'voice-reviews'), variables('connectorObjectId'), variables('storageBlobDataContributorRoleId'))]",
+      "properties": {
+        "roleDefinitionId": "[variables('storageBlobDataContributorRoleId')]",
+        "principalId": "[variables('connectorObjectId')]",
+        "principalType": "ServicePrincipal"
+      },
+      "dependsOn": [
+        "voiceReviewsContainer"
       ]
     }
-  ],
+  },
   "outputs": {
     "storageAccountName": {
       "type": "string",
