@@ -16,7 +16,7 @@ resource "aws_iam_user_policy" "thisbit" {
     Statement = [{
       Effect   = "Allow"
       Action   = ["s3:GetObject", "s3:PutObject", "s3:DeleteObject"]
-      Resource = ["${aws_s3_bucket.thisbit.arn}/studio-media/*", "${aws_s3_bucket.thisbit.arn}/voice-reviews/*"]
+      Resource = ["${aws_s3_bucket.thisbit.arn}/studio-media/*", "${aws_s3_bucket.thisbit.arn}/voice-reviews/*", "${aws_s3_bucket.thisbit.arn}/published-docs/*"]
     }]
   })
 }

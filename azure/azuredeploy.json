@@ -111,7 +111,8 @@
                   ],
                   "prefixMatch": [
                     "studio-media/",
-                    "voice-reviews/"
+                    "voice-reviews/",
+                    "published-docs/"
                   ]
                 },
                 "actions": {
@@ -153,6 +154,17 @@
         "blobServices"
       ]
     },
+    "publishedDocsContainer": {
+      "type": "Microsoft.Storage/storageAccounts/blobServices/containers",
+      "apiVersion": "2023-05-01",
+      "name": "[format('{0}/{1}/{2}', parameters('storageAccountName'), 'default', 'published-docs')]",
+      "properties": {
+        "publicAccess": "None"
+      },
+      "dependsOn": [
+        "blobServices"
+      ]
+    },
     "connectorMediaRole": {
       "condition": "[not(empty(variables('connectorObjectId')))]",
       "type": "Microsoft.Authorization/roleAssignments",
@@ -181,6 +193,21 @@
       },
       "dependsOn": [
         "voiceReviewsContainer"
+      ]
+    },
+    "connectorDocsRole": {
+      "condition": "[not(empty(variables('connectorObjectId')))]",
+      "type": "Microsoft.Authorization/roleAssignments",
+      "apiVersion": "2022-04-01",
+      "scope": "[resourceId('Microsoft.Storage/storageAccounts/blobServices/containers', parameters('storageAccountName'), 'default', 'published-docs')]",
+      "name": "[guid(resourceId('Microsoft.Storage/storageAccounts/blobServices/containers', parameters('storageAccountName'), 'default', 'published-docs'), variables('connectorObjectId'), variables('storageBlobDataContributorRoleId'))]",
+      "properties": {
+        "roleDefinitionId": "[variables('storageBlobDataContributorRoleId')]",
+        "principalId": "[variables('connectorObjectId')]",
+        "principalType": "ServicePrincipal"
+      },
+      "dependsOn": [
+        "publishedDocsContainer"
       ]
     }
   },

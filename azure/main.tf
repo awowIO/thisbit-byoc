@@ -101,7 +101,7 @@ resource "azurerm_storage_management_policy" "thisbit" {
     enabled = true
     filters {
       blob_types   = ["blockBlob"]
-      prefix_match = ["studio-media/", "voice-reviews/"]
+      prefix_match = ["studio-media/", "voice-reviews/", "published-docs/"]
     }
     actions {
       version { delete_after_days_since_creation = var.retention_days }
@@ -110,14 +110,14 @@ resource "azurerm_storage_management_policy" "thisbit" {
 }
 
 resource "azurerm_storage_container" "thisbit" {
-  for_each              = toset(["studio-media", "voice-reviews"])
+  for_each              = toset(["studio-media", "voice-reviews", "published-docs"])
   name                  = each.key
   storage_account_id    = azurerm_storage_account.thisbit.id
   container_access_type = "private"
   lifecycle { prevent_destroy = true }
 }
 
-# The connector gets its two containers, not the account.
+# The connector gets its containers, not the account.
 resource "azurerm_role_assignment" "thisbit" {
   for_each             = azurerm_storage_container.thisbit
   scope                = each.value.id
