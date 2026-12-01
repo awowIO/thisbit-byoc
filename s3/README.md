@@ -5,7 +5,7 @@ Thisbit speaks standard S3 (`AWS4-HMAC-SHA256`, HTTPS, path-style requests, and 
 ## The Protocol Contract
 
 1. **Create a dedicated bucket** for your Thisbit workspace.
-2. **Create an access key** with `GetObject`, `PutObject`, and `DeleteObject` on that bucket (scoped to `studio-media/*` and `voice-reviews/*` if your provider supports prefix policies).
+2. **Create an access key** with `GetObject`, `PutObject`, and `DeleteObject` on that bucket (scoped to `studio-media/*`, `voice-reviews/*` and `published-docs/*` if your provider supports prefix policies).
 3. **Paste into [Thisbit → Integrations → S3-compatible](https://thisbit.ai/dashboard/integrations.html#key-vault-card):**
    - **Endpoint**
    - **Bucket**
