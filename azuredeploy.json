@@ -6,7 +6,7 @@
     "_generator": {
       "name": "bicep",
       "version": "0.47.16.16243",
-      "templateHash": "17094592281519583129"
+      "templateHash": "18116183465037636091"
     }
   },
   "parameters": {
@@ -22,7 +22,7 @@
       "type": "string",
       "nullable": true,
       "metadata": {
-        "description": "Optional: Object ID of the Thisbit Connector enterprise app in your tenant (run: az ad sp create --id aedc1587-9429-480d-a3b3-03d0a34f0251 --query id -o tsv). Leave blank to assign Storage Blob Data Contributor to \"Thisbit Connector\" in the Access Control (IAM) tab of each of the two containers after deployment."
+        "description": "Optional: Object ID of the Thisbit Connector enterprise app in your tenant (run: az ad sp create --id aedc1587-9429-480d-a3b3-03d0a34f0251 --query id -o tsv). Leave blank to assign Storage Blob Data Contributor to \"Thisbit Connector\" in the Access Control (IAM) tab of each of the three containers after deployment."
       }
     },
     "enableBlobSoftDelete": {
@@ -111,7 +111,8 @@
                   ],
                   "prefixMatch": [
                     "studio-media/",
-                    "voice-reviews/"
+                    "voice-reviews/",
+                    "published-docs/"
                   ]
                 },
                 "actions": {
@@ -153,6 +154,17 @@
         "blobServices"
       ]
     },
+    "publishedDocsContainer": {
+      "type": "Microsoft.Storage/storageAccounts/blobServices/containers",
+      "apiVersion": "2023-05-01",
+      "name": "[format('{0}/{1}/{2}', parameters('storageAccountName'), 'default', 'published-docs')]",
+      "properties": {
+        "publicAccess": "None"
+      },
+      "dependsOn": [
+        "blobServices"
+      ]
+    },
     "connectorMediaRole": {
       "condition": "[not(empty(variables('connectorObjectId')))]",
       "type": "Microsoft.Authorization/roleAssignments",
@@ -181,6 +193,21 @@
       },
       "dependsOn": [
         "voiceReviewsContainer"
+      ]
+    },
+    "connectorDocsRole": {
+      "condition": "[not(empty(variables('connectorObjectId')))]",
+      "type": "Microsoft.Authorization/roleAssignments",
+      "apiVersion": "2022-04-01",
+      "scope": "[resourceId('Microsoft.Storage/storageAccounts/blobServices/containers', parameters('storageAccountName'), 'default', 'published-docs')]",
+      "name": "[guid(resourceId('Microsoft.Storage/storageAccounts/blobServices/containers', parameters('storageAccountName'), 'default', 'published-docs'), variables('connectorObjectId'), variables('storageBlobDataContributorRoleId'))]",
+      "properties": {
+        "roleDefinitionId": "[variables('storageBlobDataContributorRoleId')]",
+        "principalId": "[variables('connectorObjectId')]",
+        "principalType": "ServicePrincipal"
+      },
+      "dependsOn": [
+        "publishedDocsContainer"
       ]
     }
   },

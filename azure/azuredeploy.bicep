@@ -3,7 +3,7 @@
 @maxLength(24)
 param storageAccountName string
 
-@description('Optional: Object ID of the Thisbit Connector enterprise app in your tenant (run: az ad sp create --id aedc1587-9429-480d-a3b3-03d0a34f0251 --query id -o tsv). Leave blank to assign Storage Blob Data Contributor to "Thisbit Connector" in the Access Control (IAM) tab of each of the two containers after deployment.')
+@description('Optional: Object ID of the Thisbit Connector enterprise app in your tenant (run: az ad sp create --id aedc1587-9429-480d-a3b3-03d0a34f0251 --query id -o tsv). Leave blank to assign Storage Blob Data Contributor to "Thisbit Connector" in the Access Control (IAM) tab of each of the three containers after deployment.')
 param thisbitConnectorObjectId string?
 
 @description('Keep deleted blobs, versions and containers for retentionDays, so they can be recovered.')
@@ -66,7 +66,7 @@ resource versionExpiry 'Microsoft.Storage/storageAccounts/managementPolicies@202
           definition: {
             filters: {
               blobTypes: ['blockBlob']
-              prefixMatch: ['studio-media/', 'voice-reviews/']
+              prefixMatch: ['studio-media/', 'voice-reviews/', 'published-docs/']
             }
             actions: {
               version: {
@@ -96,7 +96,15 @@ resource voiceReviewsContainer 'Microsoft.Storage/storageAccounts/blobServices/c
   }
 }
 
-// The connector gets its two containers, not the account.
+resource publishedDocsContainer 'Microsoft.Storage/storageAccounts/blobServices/containers@2023-05-01' = {
+  parent: blobServices
+  name: 'published-docs'
+  properties: {
+    publicAccess: 'None'
+  }
+}
+
+// The connector gets its containers, not the account.
 resource connectorMediaRole 'Microsoft.Authorization/roleAssignments@2022-04-01' = if (!empty(connectorObjectId)) {
   name: guid(studioMediaContainer.id, connectorObjectId, storageBlobDataContributorRoleId)
   scope: studioMediaContainer
@@ -110,6 +118,16 @@ resource connectorMediaRole 'Microsoft.Authorization/roleAssignments@2022-04-01'
 resource connectorReviewsRole 'Microsoft.Authorization/roleAssignments@2022-04-01' = if (!empty(connectorObjectId)) {
   name: guid(voiceReviewsContainer.id, connectorObjectId, storageBlobDataContributorRoleId)
   scope: voiceReviewsContainer
+  properties: {
+    roleDefinitionId: storageBlobDataContributorRoleId
+    principalId: connectorObjectId
+    principalType: 'ServicePrincipal'
+  }
+}
+
+resource connectorDocsRole 'Microsoft.Authorization/roleAssignments@2022-04-01' = if (!empty(connectorObjectId)) {
+  name: guid(publishedDocsContainer.id, connectorObjectId, storageBlobDataContributorRoleId)
+  scope: publishedDocsContainer
   properties: {
     roleDefinitionId: storageBlobDataContributorRoleId
     principalId: connectorObjectId
